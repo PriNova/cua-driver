@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import sharp from "sharp";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { createCuaReplExtension } from "../src/cuaReplExtension.js";
 import {
@@ -151,11 +152,13 @@ test("cua_run_code returns TextContent and ImageContent, suppresses images when 
     assert.equal(r1.details.ok, true);
     assert.equal(r1.content.length, 2);
     assert.deepEqual(r1.content[0], { type: "text", text: "captured window" });
-    assert.deepEqual(r1.content[1], {
-      type: "image",
-      data: SAMPLE_PNG_BASE64,
-      mimeType: "image/png",
-    });
+    assert.equal(r1.content[1].type, "image");
+    assert.equal(r1.content[1].mimeType, "image/jpeg");
+    const jpegBytes = Buffer.from(r1.content[1].data, "base64");
+    assert.deepEqual(jpegBytes.subarray(0, 3), Buffer.from([0xff, 0xd8, 0xff]));
+    const jpegMeta = await sharp(jpegBytes).metadata();
+    assert.equal(jpegMeta.width, 1);
+    assert.equal(jpegMeta.height, 1);
 
     // Disable image support for text-only models
     extension.setImageSupport(false);

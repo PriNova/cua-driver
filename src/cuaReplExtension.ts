@@ -1,9 +1,32 @@
+import sharp from "sharp";
 import { Type } from "typebox";
 import type { ImageContent, TextContent } from "@earendil-works/pi-ai";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { buildCuaApiReference, buildCuaSystemPromptAddendum } from "./guidance.js";
 import { CuaReplRuntime } from "./replRuntime.js";
 import type { CuaRpcDispatcher } from "./types.js";
+
+const IMAGE_JPEG_QUALITY = 80;
+
+async function compressImageToJpeg(
+  base64Data: string,
+  fallbackMimeType: string,
+): Promise<{ data: string; mimeType: string }> {
+  try {
+    const jpegBuffer = await sharp(Buffer.from(base64Data, "base64"))
+      .jpeg({ quality: IMAGE_JPEG_QUALITY })
+      .toBuffer();
+    return {
+      data: jpegBuffer.toString("base64"),
+      mimeType: "image/jpeg",
+    };
+  } catch {
+    return {
+      data: base64Data,
+      mimeType: fallbackMimeType,
+    };
+  }
+}
 
 export const CUA_REPL_TOOLS = [
   "cua_get_api_reference",
@@ -161,11 +184,14 @@ export function createCuaReplExtension(
           }
 
           if (supportsImages && result.images.length > 0) {
-            for (const img of result.images) {
+            const encoded = await Promise.all(
+              result.images.map((img) => compressImageToJpeg(img.data, img.mimeType)),
+            );
+            for (const img of encoded) {
               content.push({
                 type: "image",
                 data: img.data,
-                mimeType: "image/png",
+                mimeType: img.mimeType,
               });
             }
           } else if (!supportsImages && totalImages > 0) {

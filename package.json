@@ -28,7 +28,8 @@
     "test:dist": "npm run build && node --test --test-concurrency=1 --import tsx test/*.test.ts"
   },
   "dependencies": {
-    "@trycua/cua-driver": "^0.76.2"
+    "@trycua/cua-driver": "^0.82.1",
+    "sharp": "^0.35.6"
   },
   "peerDependencies": {
     "@earendil-works/pi-ai": "*",
