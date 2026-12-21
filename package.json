@@ -1,0 +1,46 @@
+{
+  "name": "pi-cua-driver",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Standalone pi extension for Windows desktop UI automation backed by @trycua/cua-driver and a persistent TypeScript REPL.",
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "computer-use",
+    "cua-driver",
+    "windows"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "pi": {
+    "extensions": [
+      "./dist/index.js"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "scripts": {
+    "check": "tsc -p tsconfig.test.json",
+    "build": "tsc -p tsconfig.json",
+    "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
+    "test:dist": "npm run build && node --test --test-concurrency=1 --import tsx test/*.test.ts"
+  },
+  "dependencies": {
+    "@trycua/cua-driver": "^0.76.2"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-ai": "^1.10.0",
+    "@earendil-works/pi-coding-agent": "^1.10.0",
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.0",
+    "typebox": "^1.3.27",
+    "typescript": "^5.9.0"
+  }
+}
