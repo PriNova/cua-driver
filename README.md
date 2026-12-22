@@ -1,6 +1,6 @@
 # Computer Use
 
-Standalone `pi` extension for Windows desktop UI automation, extracted from `pi-os` and backed in-process by [`@trycua/cua-driver`](https://www.npmjs.com/package/@trycua/cua-driver).
+Standalone `pi` extension for Windows desktop UI automation, backed in-process by [`@trycua/cua-driver`](https://www.npmjs.com/package/@trycua/cua-driver).
 
 ## Pi Roam
 
