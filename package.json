@@ -1,6 +1,6 @@
 {
   "name": "pi-cua-driver",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "type": "module",
   "description": "Standalone pi extension for Windows desktop UI automation backed by @trycua/cua-driver and a persistent TypeScript REPL.",
   "keywords": [

@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.2]
+
+- Remove remaining `pi-os` references from README, consent UI, guidance, embedded probe names, and tests.
+- Replace legacy `PI_OS_*` environment fallbacks and consent prompt variables with `PI_CUA_*` names.
+
 ## [0.1.1]
 
 - Document installation in Pi Roam (git and local folder) in the README.
