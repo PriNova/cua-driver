@@ -4,7 +4,15 @@ Standalone `pi` extension for Windows desktop UI automation, extracted from `pi-
 
 ## Pi Roam
 
-Also available as the native `prinova.cua` plugin. See [Pi Roam setup](docs/roam.md). Desktop tools are disabled globally until enabled in a chosen session. Configuration (scope, consent, allowlist, and input controls) lives in **Computer Use configuration** under Settings and supports workspace/session overrides.
+Also available as the native `prinova.cua` plugin (built against Pi Roam 1.11.0). Install it as a plugin source and Apply:
+
+```bash
+pi-roam plugin install git:github.com/PriNova/cua-driver
+# or from a local clone:
+pi-roam plugin install C:/CodeProjects/cua-driver
+```
+
+Or use **Add plugin** on the Plugins page. Desktop tools are disabled globally until enabled in a chosen session; see [Pi Roam setup](docs/roam.md) for enabling tools. Configuration (scope, consent, allowlist, and input controls) lives in **Computer Use configuration** under Settings and supports workspace/session overrides.
 
 ## Tools & Skill
 
