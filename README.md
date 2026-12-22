@@ -1,6 +1,10 @@
-# pi-cua-driver
+# Computer Use
 
 Standalone `pi` extension for Windows desktop UI automation, extracted from `pi-os` and backed in-process by [`@trycua/cua-driver`](https://www.npmjs.com/package/@trycua/cua-driver).
+
+## Pi Roam
+
+Also available as the native `prinova.cua` plugin. See [Pi Roam setup](docs/roam.md). Desktop tools are disabled globally until enabled in a chosen session. Configuration (scope, consent, allowlist, and input controls) lives in **Computer Use configuration** under Settings and supports workspace/session overrides.
 
 ## Tools & Skill
 

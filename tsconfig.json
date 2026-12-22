@@ -1,19 +1,14 @@
 {
-  "compilerOptions": {
-    "target": "ES2023",
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "lib": ["ES2023"],
-    "types": ["node"],
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "exactOptionalPropertyTypes": false,
-    "skipLibCheck": true,
-    "esModuleInterop": true,
-    "forceConsistentCasingInFileNames": true,
-    "declaration": true,
-    "outDir": "dist",
-    "rootDir": "src"
-  },
-  "include": ["src"]
+  "extends": "@earendil-works/pi-roam/tsconfig.plugin.json",
+  "include": [
+    "*.ts",
+    "*.tsx",
+    "roam-test/*.ts"
+  ],
+  "exclude": [
+    "src",
+    "test",
+    "node_modules",
+    "dist"
+  ]
 }
