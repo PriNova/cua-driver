@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.1]
+
+- Document installation in Pi Roam (git and local folder) in the README.
+
 ## [0.1.0]
 
 - Add the prinova.cua Pi Roam adapter alongside the Pi CLI extension.

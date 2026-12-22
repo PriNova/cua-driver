@@ -1,6 +1,6 @@
 {
   "name": "prinova.cua",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "title": "Computer Use",
   "description": "Windows desktop automation with a persistent CUA REPL and explicit app approvals.",
   "requires": [
