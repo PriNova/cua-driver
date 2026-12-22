@@ -1687,16 +1687,16 @@ test("PERF-2: DEFAULT_INPUT_GAP_POLL_INTERVAL_MS is 75ms", () => {
   assert.equal(DEFAULT_INPUT_GAP_POLL_INTERVAL_MS, 75);
 });
 
-test("safety policy: always blocks pi-os (WindowsHarness.Host) even when consentMode is allow", async () => {
+test("safety policy: always blocks WindowsHarness.Host even when consentMode is allow", async () => {
   const promptCalls: Array<{ kind: string; appName: string; selector: string }> = [];
   const { backend } = createFakeBackend({
     apps: [
       {
-        id: "C:\\Users\\user\\AppData\\Local\\pi-os\\WindowsHarness.Host.exe",
+        id: "C:\\Users\\user\\AppData\\Local\\Programs\\WindowsHarness\\WindowsHarness.Host.exe",
         displayName: "WindowsHarness.Host",
         isRunning: true,
         pid: 4444,
-        launchPath: "C:\\Users\\user\\AppData\\Local\\pi-os\\WindowsHarness.Host.exe",
+        launchPath: "C:\\Users\\user\\AppData\\Local\\Programs\\WindowsHarness\\WindowsHarness.Host.exe",
         kind: "desktop",
       },
       {
@@ -1713,7 +1713,7 @@ test("safety policy: always blocks pi-os (WindowsHarness.Host) even when consent
         windowId: "44440",
         pid: 4444,
         appName: "WindowsHarness.Host.exe",
-        title: "pi-os settings",
+        title: "Harness settings",
         bounds: { x: 500, y: 500, width: 460, height: 400 },
         isOnScreen: true,
         minimized: false,
@@ -1742,7 +1742,7 @@ test("safety policy: always blocks pi-os (WindowsHarness.Host) even when consent
 
   let foregroundWin: { processName?: string; title?: string; className?: string } | null = {
     processName: "WindowsHarness.Host",
-    title: "pi-os",
+    title: "WindowsHarness.Host",
   };
 
   const dispatcher = createCuaHostDispatcher({
@@ -1759,14 +1759,14 @@ test("safety policy: always blocks pi-os (WindowsHarness.Host) even when consent
   );
   assert.equal(promptCalls.length, 0);
 
-  // 2. clickDesktop over pi-os window bounds is hard-blocked without prompting
+  // 2. clickDesktop over WindowsHarness.Host window bounds is hard-blocked without prompting
   await assert.rejects(
     () => dispatcher.dispatch("clickDesktop", { x: 550, y: 550 }),
     (err) => assertCuaErrorCode(err, "POLICY_BLOCKED"),
   );
   assert.equal(promptCalls.length, 0);
 
-  // 3. pressKeyDesktop / hotkeyDesktop while pi-os has foreground focus is hard-blocked
+  // 3. pressKeyDesktop / hotkeyDesktop while WindowsHarness.Host has foreground focus is hard-blocked
   await assert.rejects(
     () => dispatcher.dispatch("pressKeyDesktop", { key: "Enter" }),
     (err) => assertCuaErrorCode(err, "POLICY_BLOCKED"),

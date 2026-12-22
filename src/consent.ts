@@ -37,13 +37,10 @@ interface NormalizedAppIdentity {
 const APPS_FOLDER_PREFIX = "shell:appsfolder\\";
 
 /**
- * Always blocked regardless of consent mode: pi-os must never automate its own
+ * Always blocked regardless of consent mode: the harness host must never automate its own
  * host overlay, tray, or settings UI.
  */
-const ALWAYS_BLOCKED_PROCESSES = new Set<string>([
-  "pi-os",
-  "windowsharness.host",
-]);
+const ALWAYS_BLOCKED_PROCESSES = new Set<string>(["windowsharness.host"]);
 
 /**
  * Protected/sensitive applications mirroring ComputerUsePolicy.cs. Even when
@@ -304,20 +301,20 @@ async function defaultWindowsPromptUser(
   }
 
   const isSensitive = request.kind === "sensitive-app" || request.kind === "sensitive-window";
-  const title = isSensitive ? "pi-os Protected App Confirmation" : "pi-os CUA App Access";
+  const title = isSensitive ? "Computer Use Protected App Confirmation" : "Computer Use App Access";
   const body =
     request.kind === "sensitive-app" || request.kind === "sensitive-window"
-      ? `"${request.appName}" is a protected/sensitive application or window.\n\nTarget: ${request.selector}\n\nAllow pi-os to interact with it for this session?`
+      ? `"${request.appName}" is a protected/sensitive application or window.\n\nTarget: ${request.selector}\n\nAllow Computer Use to interact with it for this session?`
       : request.kind === "app"
-        ? `Allow pi-os to interact with "${request.appName}"?\n\nSelector: ${request.selector}\n\nThis permission applies for the current session.`
-        : `Allow pi-os to send foreground system input for "${request.appName}"?\n\nReason: ${request.selector}`;
+        ? `Allow Computer Use to interact with "${request.appName}"?\n\nSelector: ${request.selector}\n\nThis permission applies for the current session.`
+        : `Allow Computer Use to send foreground system input for "${request.appName}"?\n\nReason: ${request.selector}`;
 
   const icon = isSensitive ? "Warning" : "Question";
   const script = [
     "Add-Type -AssemblyName System.Windows.Forms",
     "$res = [System.Windows.Forms.MessageBox]::Show(",
-    "  $env:PI_OS_CONSENT_BODY,",
-    "  $env:PI_OS_CONSENT_TITLE,",
+    "  $env:PI_CUA_CONSENT_BODY,",
+    "  $env:PI_CUA_CONSENT_TITLE,",
     "  [System.Windows.Forms.MessageBoxButtons]::YesNo,",
     `  [System.Windows.Forms.MessageBoxIcon]::${icon},`,
     "  [System.Windows.Forms.MessageBoxDefaultButton]::Button2,",
@@ -335,8 +332,8 @@ async function defaultWindowsPromptUser(
         stdio: "ignore",
         env: {
           ...process.env,
-          PI_OS_CONSENT_TITLE: title,
-          PI_OS_CONSENT_BODY: body,
+          PI_CUA_CONSENT_TITLE: title,
+          PI_CUA_CONSENT_BODY: body,
         },
       },
     );
@@ -494,7 +491,7 @@ export class CuaConsentGate {
       this.log?.(`[cua:policy] blocked self-target app: ${app.displayName} (${selector})`);
       throw new CuaError(
         "POLICY_BLOCKED",
-        `Interaction with pi-os ("${app.displayName}") is always blocked.`,
+        `Interaction with protected application ("${app.displayName}") is always blocked.`,
       );
     }
 
@@ -541,11 +538,11 @@ export class CuaConsentGate {
     }
 
     if (isAlwaysBlockedWindow(win)) {
-      const label = win.appName || win.processName || "pi-os";
+      const label = win.appName || win.processName || "protected app";
       this.log?.(`[cua:policy] blocked self-target window: ${label}`);
       throw new CuaError(
         "POLICY_BLOCKED",
-        `Interaction with pi-os ("${label}") is always blocked.`,
+        `Interaction with protected application ("${label}") is always blocked.`,
       );
     }
 

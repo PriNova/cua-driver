@@ -150,7 +150,7 @@ test("createCuaDriverBackend wire payloads pass real @trycua/cua-driver argument
   }
   await probe.shutdown();
 
-  const backend = createCuaDriverBackend(join(tmpdir(), "pi-os-cua-contract-test"));
+  const backend = createCuaDriverBackend(join(tmpdir(), "cua-contract-test"));
   try {
     await backend.start();
 
@@ -410,7 +410,7 @@ function createFakeDriver(hooks: FakeDriverHooks = {}): CuaDriverLike & {
 
 test("launchApp forwards start_minimized when startMinimized is true", async () => {
   const fake = createFakeDriver();
-  const backend = createCuaDriverBackend(join(tmpdir(), "pi-os-cua-unit"), undefined, {
+  const backend = createCuaDriverBackend(join(tmpdir(), "cua-unit"), undefined, {
     driver: fake,
     clipboardRestoreDelayMs: 0,
   });
@@ -450,7 +450,7 @@ test("mouseMove translates window-local coordinates using window bounds", async 
           : [],
     }),
   });
-  const backend = createCuaDriverBackend(join(tmpdir(), "pi-os-cua-unit"), undefined, {
+  const backend = createCuaDriverBackend(join(tmpdir(), "cua-unit"), undefined, {
     driver: fake,
     clipboardRestoreDelayMs: 0,
   });
@@ -490,7 +490,7 @@ test("start cleans up driver on startSession failure and on concurrent dispose",
       throw new Error("boom during startSession");
     },
   });
-  const failingBackend = createCuaDriverBackend(join(tmpdir(), "pi-os-cua-unit"), undefined, {
+  const failingBackend = createCuaDriverBackend(join(tmpdir(), "cua-unit"), undefined, {
     driver: failingFake,
     clipboardRestoreDelayMs: 0,
   });
@@ -512,7 +512,7 @@ test("start cleans up driver on startSession failure and on concurrent dispose",
       return { session: input.session ?? "test" };
     },
   });
-  const racingBackend = createCuaDriverBackend(join(tmpdir(), "pi-os-cua-unit"), undefined, {
+  const racingBackend = createCuaDriverBackend(join(tmpdir(), "cua-unit"), undefined, {
     driver: racingFake,
     clipboardRestoreDelayMs: 0,
   });
@@ -534,11 +534,11 @@ test("start cleans up driver on startSession failure and on concurrent dispose",
   assert.equal(racingFake.shutdownCount, 1);
 });
 
-test("typeText clamps PI_OS_TYPE_INTERVAL_MS above 200ms down to 200ms", async () => {
-  const prevInterval = process.env.PI_OS_TYPE_INTERVAL_MS;
-  process.env.PI_OS_TYPE_INTERVAL_MS = "500";
+test("typeText clamps PI_CUA_TYPE_INTERVAL_MS above 200ms down to 200ms", async () => {
+  const prevInterval = process.env.PI_CUA_TYPE_INTERVAL_MS;
+  process.env.PI_CUA_TYPE_INTERVAL_MS = "500";
   const fake = createFakeDriver();
-  const backend = createCuaDriverBackend(join(tmpdir(), "pi-os-cua-unit"), undefined, {
+  const backend = createCuaDriverBackend(join(tmpdir(), "cua-unit"), undefined, {
     driver: fake,
     clipboardRestoreDelayMs: 0,
   });
@@ -554,9 +554,9 @@ test("typeText clamps PI_OS_TYPE_INTERVAL_MS above 200ms down to 200ms", async (
     assert.equal(fake.calls[0]?.args.delay_ms, 200);
   } finally {
     if (prevInterval === undefined) {
-      delete process.env.PI_OS_TYPE_INTERVAL_MS;
+      delete process.env.PI_CUA_TYPE_INTERVAL_MS;
     } else {
-      process.env.PI_OS_TYPE_INTERVAL_MS = prevInterval;
+      process.env.PI_CUA_TYPE_INTERVAL_MS = prevInterval;
     }
     await backend.dispose();
   }
@@ -586,7 +586,7 @@ test("paste restores prior clipboard text after ctrl+v and skips when read fails
       return okToolResult();
     },
   });
-  const backend = createCuaDriverBackend(join(tmpdir(), "pi-os-cua-unit"), undefined, {
+  const backend = createCuaDriverBackend(join(tmpdir(), "cua-unit"), undefined, {
     driver: fake,
     clipboardRestoreDelayMs: 0,
   });
@@ -642,10 +642,10 @@ const MINIMAL_1X1_PNG_BASE64 =
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 
 test("PERF-1: screenshots parse PNG dimensions without disk I/O by default and write async when saveCaptures is true", async () => {
-  const prevEnv = process.env.PI_OS_CUA_SAVE_CAPTURES;
-  delete process.env.PI_OS_CUA_SAVE_CAPTURES;
+  const prevEnv = process.env.PI_CUA_SAVE_CAPTURES;
+  delete process.env.PI_CUA_SAVE_CAPTURES;
 
-  const tempRoot = await mkdtemp(join(tmpdir(), "pi-os-cua-perf1-"));
+  const tempRoot = await mkdtemp(join(tmpdir(), "cua-perf1-"));
   const defaultCapturesDir = join(tempRoot, "default");
   const optInCapturesDir = join(tempRoot, "opt-in");
 
@@ -730,9 +730,9 @@ test("PERF-1: screenshots parse PNG dimensions without disk I/O by default and w
     assert.equal(fileBytes.subarray(0, 8).equals(PNG_SIGNATURE), true);
   } finally {
     if (prevEnv === undefined) {
-      delete process.env.PI_OS_CUA_SAVE_CAPTURES;
+      delete process.env.PI_CUA_SAVE_CAPTURES;
     } else {
-      process.env.PI_OS_CUA_SAVE_CAPTURES = prevEnv;
+      process.env.PI_CUA_SAVE_CAPTURES = prevEnv;
     }
     await defaultBackend.dispose();
     await optInBackend.dispose();

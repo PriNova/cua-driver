@@ -285,7 +285,7 @@ export function createCuaDriverBackend(
   let lifecycleGen = 0;
   const saveCaptures =
     options?.saveCaptures ??
-    (process.env.PI_CUA_SAVE_CAPTURES === "1" || process.env.PI_OS_CUA_SAVE_CAPTURES === "1");
+    process.env.PI_CUA_SAVE_CAPTURES === "1";
   const clipboardRestoreDelayMs =
     options?.clipboardRestoreDelayMs !== undefined &&
     Number.isFinite(options.clipboardRestoreDelayMs) &&
@@ -933,7 +933,7 @@ export function createCuaDriverBackend(
 
   const typeText: CuaBackend["typeText"] = async (target, text, options, signal) => {
     const rawInterval = Number.parseInt(
-      process.env.PI_CUA_TYPE_INTERVAL_MS ?? process.env.PI_OS_TYPE_INTERVAL_MS ?? "20",
+      process.env.PI_CUA_TYPE_INTERVAL_MS ?? "20",
       10,
     );
     const delayMs =
