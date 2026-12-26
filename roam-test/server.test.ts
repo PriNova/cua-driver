@@ -37,7 +37,7 @@ test("Computer Use configuration configures fields independently and preserves c
   const thing = await k.thingIn(k.pi, "Computer Use configuration", {});
   await k.role(k.pi, thing, { kind: "person", person: person.person }, "editor");
   await k.holding(person, k.pi, thing, async (ref, ctx) => {
-   const all = { scope: "pinned-window" as const, consentMode: "allowlist" as const, allowlist: [" AUMID!App ", "AUMID!App", "aumid!app"], allowSystemInput: false, inputGapEnabled: false };
+   const all = { scope: "pinned-window" as const, consentMode: "allowlist" as const, allowlist: [" AUMID!App ", "AUMID!App", "aumid!app"], allowSystemInput: false, inputGapEnabled: false, pointerSettleMs: 25 };
    assert.deepEqual(await ref.configure!(all, ctx), { ...all, allowlist: ["AUMID!App", "aumid!app"] });
    await until(ref.scope!, value => value === "pinned-window", within("scope", ctx));
    assert.deepEqual(await ref.configure!({ allowSystemInput: true }, ctx), { ...all, allowlist: ["AUMID!App", "aumid!app"], allowSystemInput: true });

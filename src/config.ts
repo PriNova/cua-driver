@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import type { CuaConsentMode, CuaScopeMode } from "./types.js";
+import { DEFAULT_POINTER_SETTLE_MS, type CuaConsentMode, type CuaScopeMode } from "./types.js";
 
 export interface CuaExtensionConfig {
   scope: CuaScopeMode;
@@ -10,6 +10,7 @@ export interface CuaExtensionConfig {
   allowlist: string[];
   allowSystemInput: boolean;
   inputGapEnabled: boolean;
+  pointerSettleMs: number;
 }
 
 export const DEFAULT_CUA_CONFIG: Readonly<CuaExtensionConfig> = Object.freeze({
@@ -18,7 +19,13 @@ export const DEFAULT_CUA_CONFIG: Readonly<CuaExtensionConfig> = Object.freeze({
   allowlist: [],
   allowSystemInput: true,
   inputGapEnabled: true,
+  pointerSettleMs: DEFAULT_POINTER_SETTLE_MS,
 });
+
+export function parsePointerSettleMs(value: unknown): number | undefined {
+  const ms = typeof value === "string" && /^\d+$/.test(value.trim()) ? Number(value) : value;
+  return typeof ms === "number" && Number.isInteger(ms) && ms >= 0 && ms <= 1000 ? ms : undefined;
+}
 
 export function cloneDefaultCuaConfig(): CuaExtensionConfig {
   return { ...DEFAULT_CUA_CONFIG, allowlist: [] };
@@ -92,6 +99,7 @@ export function validateCuaConfig(
       allowlist: normalizeAllowlist(allowlist),
       allowSystemInput,
       inputGapEnabled,
+      pointerSettleMs: parsePointerSettleMs(obj.pointerSettleMs) ?? DEFAULT_POINTER_SETTLE_MS,
     },
   };
 }
@@ -131,6 +139,7 @@ export function loadCuaConfig(
     base.inputGapEnabled = envInputGap;
   }
 
+  base.pointerSettleMs = parsePointerSettleMs(env.PI_CUA_POINTER_SETTLE_MS) ?? base.pointerSettleMs;
   return base;
 }
 
@@ -144,6 +153,7 @@ export function saveCuaConfig(
     allowlist: normalizeAllowlist(config.allowlist),
     allowSystemInput: config.allowSystemInput,
     inputGapEnabled: config.inputGapEnabled,
+    pointerSettleMs: config.pointerSettleMs,
   };
   const tempPath = `${filePath}.${randomUUID()}.tmp`;
   try {

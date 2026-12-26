@@ -97,7 +97,9 @@ function createFakeBackend(options?: {
     },
   ];
 
+  let cursor = { x: 0, y: 0 };
   const backend: CuaBackend = {
+    async getCursorPosition() { return cursor; },
     async start() {
       calls.push({ method: "start", args: [] });
     },
@@ -144,6 +146,7 @@ function createFakeBackend(options?: {
       return {
         windowId: target.windowId,
         pid: target.pid,
+        screenshotBounds: { x: 11, y: 21, width: 640, height: 480 },
         snapshotId: "s00000001",
         captureId: opts.includeScreenshot ? "cap-default" : undefined,
         treeMarkdown: opts.includeAccessibilityTree ? "[1] Button 'OK'" : undefined,
@@ -160,6 +163,7 @@ function createFakeBackend(options?: {
       return { dispatched: true, deliveryMode: opts.deliveryMode };
     },
     async mouseMove(target, point, opts) {
+      if (target.kind === "desktop") cursor = point;
       calls.push({ method: "mouseMove", args: [target, point, opts] });
       return { dispatched: true, deliveryMode: opts.deliveryMode };
     },
@@ -841,7 +845,7 @@ test("allowSystemInput=true defaults all actions to foreground, consumes capture
   const dragRes = (await dispatcher.dispatch("window.drag", { appHandle, windowId: "4660", from: [10, 10], to: [50, 50] })) as CuaActionResult;
   assert.equal(dragRes.deliveryMode, "foreground");
 
-  // Window-scoped mouseMove updates only the virtual agent cursor overlay, so it always uses background delivery.
+  // Default mouseMove remains virtual even with system input enabled.
   const moveRes = (await dispatcher.dispatch("window.mouseMove", { appHandle, windowId: "4660", target: [15, 25] })) as CuaActionResult;
   assert.equal(moveRes.deliveryMode, "background");
 
@@ -1526,12 +1530,14 @@ test("BUG-M4: window.mouseMove succeeds with allowSystemInput=false and skips In
     appHandle,
     windowId: "4660",
     target: [40, 80],
-    useSystemInput: true,
   })) as CuaActionResult;
 
   assert.equal(res.dispatched, true);
   assert.equal(res.deliveryMode, "background");
-  assert.equal(gapChecks, 0, "window.mouseMove must not invoke InputGapGate");
+  await assert.rejects(dispatcher.dispatch("window.mouseMove", {
+    appHandle, windowId: "4660", target: [40, 80], useSystemInput: true,
+  }), /SYSTEM_INPUT_DENIED/);
+  assert.equal(gapChecks, 0);
   const moveCall = calls.find((c) => c.method === "mouseMove");
   assert.ok(moveCall);
   assert.deepEqual(moveCall.args[2], { deliveryMode: "background" });
@@ -1923,4 +1929,60 @@ test("safety policy: sensitive apps & Run dialog always prompt even when consent
     (err) => assertCuaErrorCode(err, "CONSENT_DENIED"),
   );
   assert.equal(promptCalls.length, 3);
+});
+
+test("physical window moves and contextual keys use the capture origin and verify before typing", async () => {
+  const { backend, calls } = createFakeBackend();
+  let checks = 0;
+  const host = createCuaHostDispatcher({ backend, config: baseConfig({ inputGapEnabled: true, pointerSettleMs: 0 }),
+    getIdleMs: async () => { checks++; return 10000; } });
+  const { appHandle } = await host.dispatch("getApp", { selector: "Notepad" }) as { appHandle: string };
+  const win = { appHandle, windowId: "4660" };
+  const at = { x: 40, y: 80 };
+  const key = { ...win, key: "a", modifiers: ["shift"], at };
+  await assert.rejects(host.dispatch("window.pressKey", key), /STALE_SNAPSHOT/);
+  await host.dispatch("window.getScreenshot", win);
+  await assert.rejects(host.dispatch("window.pressKey", { ...key, useSystemInput: false }), /SYSTEM_INPUT_DENIED/);
+  await assert.rejects(host.dispatch("window.pressKey", { ...key, at: [640, 0] }), /INVALID_ARGUMENT/);
+  await host.dispatch("window.mouseMove", { ...win, target: at, useSystemInput: true });
+  assert.deepEqual(await host.dispatch("getCursorPosition"), { x: 51, y: 101 });
+  let readCount = 0;
+  const read = backend.getCursorPosition;
+  backend.getCursorPosition = async () => { readCount++; return read(); };
+  await host.dispatch("window.pressKey", key);
+  assert.equal(readCount, 1, "configured zero skips the second cursor check");
+  assert.ok(checks > 0);
+  assert.deepEqual(calls.slice(-2).map(c => c.method), ["mouseMove", "pressKey"]);
+  assert.deepEqual(calls.at(-1)?.args[2], { modifiers: ["shift"], deliveryMode: "foreground" });
+  for (const settleMs of [-1, 0.5, 1001]) {
+    await assert.rejects(host.dispatch("window.pressKey", { ...key, settleMs }), /INVALID_ARGUMENT/);
+  }
+  await assert.rejects(host.dispatch("window.pressKey", { ...key, at: undefined, settleMs: 10 }), /INVALID_ARGUMENT/);
+  let reads = 0;
+  backend.getCursorPosition = async () => ++reads === 1 ? { x: 51, y: 101 } : { x: 0, y: 0 };
+  await assert.rejects(host.dispatch("window.pressKey", { ...key, settleMs: 5 }), /USER_ACTIVE/);
+  assert.equal(reads, 2);
+  backend.getCursorPosition = async () => ({ x: 0, y: 0 });
+  await assert.rejects(host.dispatch("window.pressKey", key), /did not reach/);
+  assert.equal(calls.filter(c => c.method === "pressKey").length, 1);
+  await host.dispose();
+});
+
+test("physical movement refuses covered and stale points without sending keys", async () => {
+  const { backend, calls } = createFakeBackend();
+  const host = createCuaHostDispatcher({ backend, config: baseConfig() });
+  const { appHandle } = await host.dispatch("getApp", { selector: "Notepad" }) as { appHandle: string };
+  const win = { appHandle, windowId: "4660" };
+  await host.dispatch("window.getScreenshot", win);
+  const windows = await backend.listWindows({});
+  backend.listWindows = async () => windows;
+  windows.reverse();
+  const key = { ...win, key: "a", at: { x: 200, y: 200 } };
+  await assert.rejects(host.dispatch("window.pressKey", key), /POLICY_BLOCKED/);
+  const target = windows.find(w => w.windowId === win.windowId);
+  assert.ok(target);
+  target.bounds.x++;
+  await assert.rejects(host.dispatch("window.pressKey", key), /STALE_SNAPSHOT/);
+  assert.ok(!calls.some(c => c.method === "mouseMove" || c.method === "pressKey"));
+  await host.dispose();
 });

@@ -18,7 +18,7 @@ test("Roam core keeps independent REPLs and safe configuration without initializ
  } finally { await first.dispose(); await second.dispose(); }
 });
 
-test("Roam applies all five settings, isolates sessions and resets on configuration changes", async () => {
+test("Roam applies all six settings, isolates sessions and resets on configuration changes", async () => {
  const base = { ...DEFAULT_ROAM_SETTINGS, allowlist: [] as string[] };
  const first = new RoamSession(async () => false, base);
  const second = new RoamSession(async () => false, base);
@@ -27,11 +27,15 @@ test("Roam applies all five settings, isolates sessions and resets on configurat
   await second.run("var retained = 2;", 10000);
   assert.deepEqual((await second.run("inspect(retained)", 10000)).textOutputs, ["2"]);
   assert.deepEqual((await first.run("inspect(retained)", 10000)).textOutputs, ["1"]);
-  await first.configure({ scope: "pinned-window", consentMode: "allowlist", allowlist: ["App", "App", " app "], allowSystemInput: false, inputGapEnabled: false });
+  await first.configure({ ...base, pointerSettleMs: 0 });
+  assert.deepEqual((await first.run("inspect(typeof retained)", 10000)).textOutputs, ["undefined"]);
+  assert.match((await first.run("inspect(await cua.getCapabilities())", 10000)).textOutputs.join(""), /pointerSettleMs: 0/);
+  await first.configure({ scope: "pinned-window", consentMode: "allowlist", allowlist: ["App", "App", " app "], allowSystemInput: false, inputGapEnabled: false, pointerSettleMs: 30 });
   assert.deepEqual((await second.run("inspect(retained)", 10000)).textOutputs, ["2"]);
   const caps = (await first.run("inspect(await cua.getCapabilities())", 10000)).textOutputs.join("");
   assert.match(caps, /scope: \x27pinned-window\x27/);
   assert.match(caps, /allowSystemInput: false/);
+  assert.match(caps, /pointerSettleMs: 30/);
   assert.match(caps, /inputGapEnabled: false/);
   assert.deepEqual((await first.run("inspect(typeof retained)", 10000)).textOutputs, ["undefined"]);
   const pending = first.run("await new Promise(() => {})", 10000);

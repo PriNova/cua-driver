@@ -21,6 +21,7 @@ function makeCapabilities(overrides?: Partial<CuaCapabilities>): CuaCapabilities
     scope: "root",
     allowSystemInput: false,
     inputGapEnabled: true,
+    pointerSettleMs: 100,
     supportsWgc: true,
     supportsShowDiff: true,
     supportsBackgroundInput: true,

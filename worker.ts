@@ -35,6 +35,7 @@ export default defineFacet((host, self) => {
 			consentMode: use.consentMode.value,
 			allowlist: [...use.allowlist.value],
 			allowSystemInput: use.allowSystemInput.value,
+			pointerSettleMs: use.pointerSettleMs.value,
 			inputGapEnabled: use.inputGapEnabled.value,
 		};
 		settings = next;
@@ -44,6 +45,7 @@ export default defineFacet((host, self) => {
 				againWhen([use.consentMode], (value) => value),
 				againWhen([use.allowlist], (value) => JSON.stringify(value)),
 				againWhen([use.allowSystemInput], (value) => value),
+				againWhen([use.pointerSettleMs], (value) => value),
 				againWhen([use.inputGapEnabled], (value) => value),
 			),
 			effect: async (_h, context) => {
@@ -86,7 +88,7 @@ export default defineFacet((host, self) => {
 	switchesTools(self, CuaTools, {
 		description: "Windows computer use: persistent CUA automation on This device.",
 		instructions:
-			"Read reference before run. Approvals appear in Inbox. Never run calls in parallel. Render screenshots with image({ type: 'image', data, mimeType }).",
+			"Read reference before run. pressKey with at applies the configured pointer delay automatically; omit settleMs unless overriding. Approvals appear in Inbox. Never run calls in parallel. Render screenshots with image({ type: 'image', data, mimeType }).",
 		names: TOOLS,
 		seed: "Computer Use",
 	});

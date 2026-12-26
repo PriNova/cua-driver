@@ -20,16 +20,32 @@ import {
 } from "@earendil-works/pi-roam/v1/server";
 import { agentsHoldWork } from "@earendil-works/pi-roam/v1/server/control";
 import { serveToolSwitches } from "@earendil-works/pi-roam/v1/server/harness";
-import { AppApproval, CuaSettings, CuaTools, DEFAULT_SETTINGS, Settings, TOOLS } from "./contract.ts";
+import {
+	AppApproval,
+	CuaSettings,
+	CuaTools,
+	DEFAULT_SETTINGS,
+	OriginalSettings,
+	PointerSettleMs,
+	type Settings,
+	TOOLS,
+} from "./contract.ts";
 import type { RoamSession } from "./dist/roamHost.js";
 import { Desktop } from "./own.ts";
 import { cuaPlugin } from "./plugin.ts";
 
 const Switches = cuaPlugin.thingValue(CuaTools, "switches", switchesValue(TOOLS));
+// Preserve the v1 options document exactly; existing places get the new value via empty.
+const { pointerSettleMs: defaultDelay, ...originalDefaults } = DEFAULT_SETTINGS;
+const Delay = cuaPlugin.thingValue(CuaSettings, "pointer-settle-ms", {
+	version: 1,
+	schema: PointerSettleMs,
+	empty: defaultDelay,
+});
 const Options = cuaPlugin.thingValue(CuaSettings, "options", {
 	version: 1,
-	schema: Settings,
-	empty: { ...DEFAULT_SETTINGS, allowlist: [] } as Settings,
+	schema: OriginalSettings,
+	empty: originalDefaults,
 });
 // One foreground desktop per Roam server process, even with several session workers.
 let busy = false;
@@ -38,7 +54,7 @@ type ConsentPrompt = (
 	signal?: AbortSignal,
 ) => Promise<boolean>;
 
-function clean(value: Settings): Settings {
+function clean(value: Omit<Settings, "pointerSettleMs">) {
 	return { ...value, allowlist: [...new Set(value.allowlist.map((s) => s.trim()).filter(Boolean))] };
 }
 
@@ -46,27 +62,29 @@ export default defineFacet((host, facet) => {
 	serveToolSwitches(host, CuaTools, TOOLS, Switches);
 	serveRequestTypes(facet, [AppApproval]);
 	thingServer(host, CuaSettings, {
-		values: [Options],
+		values: [Options, Delay],
 		implement: ({ thing, self }) => {
 			const value = Options.at(self, thing);
+			const delay = Delay.at(self, thing);
 			return {
 				scope: () => self.derive([value.value], ([s]) => s.scope),
 				consentMode: () => self.derive([value.value], ([s]) => s.consentMode),
 				allowlist: () => self.derive([value.value], ([s]) => s.allowlist),
 				allowSystemInput: () => self.derive([value.value], ([s]) => s.allowSystemInput),
+				pointerSettleMs: () => delay.value,
 				inputGapEnabled: () => self.derive([value.value], ([s]) => s.inputGapEnabled),
 				configure: async (change, ctx) => {
-					let written: Settings = clean({ ...DEFAULT_SETTINGS, allowlist: [] });
-					await value.update((current) => {
-						written = clean({ ...current, ...change });
-						return written;
-					}, ctx);
-					return written;
+					const { pointerSettleMs, ...options } = change;
+					if (Object.keys(options).length) await value.update((current) => clean({ ...current, ...options }), ctx);
+					if (pointerSettleMs !== undefined) await delay.update(() => pointerSettleMs, ctx);
+					return { ...value.value.value, pointerSettleMs: delay.value.value };
 				},
 			};
 		},
 		making: async ({ thing, input }, ctx) => {
-			await Options.start(thing, clean({ ...DEFAULT_SETTINGS, allowlist: [], ...input }), ctx);
+			const { pointerSettleMs, ...options } = input;
+			await Options.start(thing, clean({ ...originalDefaults, allowlist: [], ...options }), ctx);
+			if (pointerSettleMs !== undefined) await Delay.start(thing, pointerSettleMs, ctx);
 		},
 	});
 	host.serve(

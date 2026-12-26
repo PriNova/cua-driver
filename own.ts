@@ -19,7 +19,7 @@ export const RunResult = obj({
 	suppressedImages: opt(int()),
 });
 export const Desktop = cuaPlugin.remote("configured-desktop", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),

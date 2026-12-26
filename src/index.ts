@@ -3,6 +3,7 @@ import { join } from "node:path";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
   loadCuaConfig,
+  parsePointerSettleMs,
   resolveCuaConfigPath,
   saveCuaConfig,
   type CuaExtensionConfig,
@@ -66,6 +67,7 @@ function formatStatus(config: CuaExtensionConfig, configPath: string): string {
     `  scope: ${config.scope}`,
     `  consentMode: ${config.consentMode}`,
     `  allowSystemInput: ${config.allowSystemInput}`,
+    `  pointerSettleMs: ${config.pointerSettleMs}`,
     `  inputGapEnabled: ${config.inputGapEnabled}`,
     `  allowlist: ${config.allowlist.length > 0 ? config.allowlist.join(", ") : "(empty)"}`,
     `  config: ${configPath}`,
@@ -94,6 +96,7 @@ function defaultDispatcherFactory(
         allowlist: config.allowlist,
         allowSystemInput: config.allowSystemInput,
         inputGapEnabled: config.inputGapEnabled,
+        pointerSettleMs: config.pointerSettleMs,
         capturesDir,
       },
       log,
@@ -203,6 +206,17 @@ export function registerStandaloneCuaExtension(
         return;
       }
 
+      if (sub === "settle-delay") {
+        const ms = parsePointerSettleMs(parts[1]);
+        if (ms === undefined || parts.length !== 2) {
+          reply("Usage: /cua settle-delay <0-1000> (integer milliseconds)", "warning");
+          return;
+        }
+        await reloadWithConfig({ ...config, pointerSettleMs: ms });
+        reply(`CUA pointerSettleMs set to ${ms} (REPL reset).`);
+        return;
+      }
+
       if (sub === "input-gap") {
         const flag = parts[1]?.toLowerCase();
         if (flag !== "on" && flag !== "off") {
@@ -215,7 +229,7 @@ export function registerStandaloneCuaExtension(
       }
 
       reply(
-        "Usage: /cua [status | reset | consent <allow|prompt|allowlist> | system-input <on|off> | input-gap <on|off>]",
+        "Usage: /cua [status | reset | consent <allow|prompt|allowlist> | system-input <on|off> | input-gap <on|off> | settle-delay <0-1000>]",
         "warning",
       );
     },

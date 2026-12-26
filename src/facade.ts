@@ -1,9 +1,11 @@
+import { setTimeout as delay } from "node:timers/promises";
 import { existsSync } from "node:fs";
 import { basename, isAbsolute } from "node:path";
 import { CuaConsentGate } from "./consent.js";
 import { createStandaloneIdleProvider, InputGapGate, type IdleMsProvider } from "./inputGap.js";
 import {
   CuaError,
+  DEFAULT_POINTER_SETTLE_MS,
   type CuaActionResult,
   type CuaAppInfo,
   type CuaBackend,
@@ -14,6 +16,7 @@ import {
   type CuaModifier,
   type CuaMouseButton,
   type CuaProgramImage,
+  type CuaRect,
   type CuaRpcDispatcher,
   type CuaWindowInfo,
 } from "./types.js";
@@ -396,6 +399,7 @@ export class CuaHostDispatcher implements CuaRpcDispatcher {
   private readonly windowPidCache = new Map<string, number>();
   private readonly windowInfoCache = new Map<string, CuaWindowInfo>();
   private readonly lastSnapshotIdByWindow = new Map<string, string>();
+  private readonly pointerFrames = new Map<string, { outer: CuaRect; image: CuaRect }>();
   private readonly lastCaptureIdByWindow = new Map<string, string>();
 
   constructor(options: CuaHostDispatcherOptions) {
@@ -440,6 +444,7 @@ export class CuaHostDispatcher implements CuaRpcDispatcher {
       scope: this.config.scope,
       allowSystemInput: this.config.allowSystemInput,
       inputGapEnabled: this.config.inputGapEnabled,
+      pointerSettleMs: this.config.pointerSettleMs ?? DEFAULT_POINTER_SETTLE_MS,
       supportsWgc: true,
       supportsShowDiff: true,
       supportsBackgroundInput: true,
@@ -456,6 +461,7 @@ export class CuaHostDispatcher implements CuaRpcDispatcher {
     this.windowPidCache.clear();
     this.windowInfoCache.clear();
     this.lastSnapshotIdByWindow.clear();
+    this.pointerFrames.clear();
     this.lastCaptureIdByWindow.clear();
   }
 
@@ -767,13 +773,74 @@ export class CuaHostDispatcher implements CuaRpcDispatcher {
     return { pid: found.pid, windowId: found.windowId, app };
   }
 
+  private async movePhysicalPointer(
+    point: { x: number; y: number },
+    target: { pid: number; windowId: string } | undefined,
+    signal?: AbortSignal,
+    settleMs = 0,
+  ): Promise<CuaActionResult> {
+    let { x, y } = point;
+    if (!Number.isInteger(x) || !Number.isInteger(y)) {
+      throw new CuaError("INVALID_ARGUMENT", "Physical cursor coordinates must be integer pixels.");
+    }
+    if (target) {
+      const windows = await this.backend.listWindows({ onScreenOnly: true }, signal);
+      const win = windows.find(w => w.pid === target.pid && w.windowId === target.windowId);
+      if (!win || win.minimized || !win.isOnScreen) {
+        throw new CuaError("WINDOW_NOT_FOUND", "Physical movement requires a visible target window.");
+      }
+      const frame = this.pointerFrames.get(target.windowId);
+      if (!frame || frame.outer.x !== win.bounds.x || frame.outer.y !== win.bounds.y ||
+          frame.outer.width !== win.bounds.width || frame.outer.height !== win.bounds.height) {
+        throw new CuaError("STALE_SNAPSHOT", "Capture a fresh win.getScreenshot() before positioning the pointer.");
+      }
+      const bounds = frame.image;
+      if (x < 0 || y < 0 || x >= bounds.width || y >= bounds.height) {
+        throw new CuaError("INVALID_ARGUMENT", "Cursor point is outside the window.");
+      }
+      x += bounds.x;
+      y += bounds.y;
+      if (this.windowAt(windows, x, y) !== win) {
+        throw new CuaError("POLICY_BLOCKED", "Target point appears covered. Activate the window first.");
+      }
+    } else {
+      await this.checkDesktopPointPolicy(x, y, signal);
+    }
+    const result = await this.backend.mouseMove({ kind: "desktop" }, { x, y }, { deliveryMode: "foreground" }, signal);
+    const actual = await this.backend.getCursorPosition(signal);
+    if (!result.dispatched || actual.x !== x || actual.y !== y) {
+      throw new CuaError("NATIVE_ERROR", "Physical cursor did not reach the requested point.");
+    }
+    if (settleMs > 0) {
+      // OS readback can precede the application's handling of mouse movement.
+      try {
+        await delay(settleMs, undefined, { signal });
+      } catch (error) {
+        if (signal?.aborted) throw new CuaError("ABORTED", "Pointer settling interrupted.");
+        throw error;
+      }
+      const settled = await this.backend.getCursorPosition(signal);
+      if (settled.x !== x || settled.y !== y) {
+        throw new CuaError("USER_ACTIVE", "Pointer moved during settling. Key not sent.");
+      }
+    }
+    return result;
+  }
+
   private async checkDesktopPointPolicy(
     x: number,
     y: number,
     signal?: AbortSignal,
   ): Promise<void> {
     const windows = await this.backend.listWindows({ onScreenOnly: true }, signal);
-    const hit = windows.find(
+    const hit = this.windowAt(windows, x, y);
+    if (hit) {
+      await this.consent.requireWindowConsent(hit, signal);
+    }
+  }
+
+  private windowAt(windows: CuaWindowInfo[], x: number, y: number) {
+    return windows.find(
       (w) =>
         !w.minimized &&
         x >= w.bounds.x &&
@@ -781,9 +848,6 @@ export class CuaHostDispatcher implements CuaRpcDispatcher {
         y >= w.bounds.y &&
         y < w.bounds.y + w.bounds.height,
     );
-    if (hit) {
-      await this.consent.requireWindowConsent(hit, signal);
-    }
   }
 
   private async checkDesktopForegroundPolicy(signal?: AbortSignal): Promise<void> {
@@ -853,6 +917,20 @@ export class CuaHostDispatcher implements CuaRpcDispatcher {
         return this.listScopedWindows({ pid, onScreenOnly }, signal);
       }
 
+      case "getCursorPosition": {
+        this.requireRootScope("getCursorPosition");
+        await this.ensureStarted(signal);
+        return this.backend.getCursorPosition(signal);
+      }
+      case "moveMouseDesktop": {
+        this.requireRootScope("moveMouseDesktop");
+        this.consent.requireSystemInput("moveMouseDesktop");
+        const point = parsePoint(params.point, "point");
+        await this.ensureStarted(signal);
+        return this.enqueueMutation(() => this.runForeground(
+          "systemInput", () => this.movePhysicalPointer(point, undefined, signal), signal,
+        ), signal);
+      }
       case "getScreenSize": {
         await this.ensureStarted(signal);
         return this.backend.getScreenSize(signal);
@@ -1222,6 +1300,14 @@ export class CuaHostDispatcher implements CuaRpcDispatcher {
             `Backend returned no screenshot for window ${target.windowId}.`,
           );
         }
+        // The captured image can exclude invisible borders included by listWindows.
+        this.pointerFrames.delete(target.windowId);
+        const image = state.screenshotBounds;
+        if (this.config.allowSystemInput && image && image.width === state.screenshot.width && image.height === state.screenshot.height) {
+          const windows = await this.backend.listWindows({ pid: target.pid }, signal);
+          const outer = windows.find(w => w.pid === target.pid && w.windowId === target.windowId)?.bounds;
+          if (outer) this.pointerFrames.set(target.windowId, { outer, image });
+        }
         const captureId = state.captureId ?? state.screenshot.captureId;
         if (captureId) {
           this.lastCaptureIdByWindow.set(target.windowId, captureId);
@@ -1337,8 +1423,12 @@ export class CuaHostDispatcher implements CuaRpcDispatcher {
         const target = await this.resolveWindowTarget(params.appHandle, params.windowId, signal);
         const point = parsePoint(params.target, "target");
         await this.ensureStarted(signal);
-        // Window-scoped move_cursor only updates the virtual agent cursor overlay
-        // without moving the OS cursor or stealing foreground focus.
+        if (parseOptionalBoolean(params.useSystemInput, "useSystemInput")) {
+          this.consent.requireSystemInput("window.mouseMove");
+          return this.enqueueMutation(() => this.runForeground(
+            "systemInput", () => this.movePhysicalPointer(point, target, signal), signal,
+          ), signal);
+        }
         return this.enqueueMutation(
           () =>
             this.backend.mouseMove(
@@ -1399,17 +1489,29 @@ export class CuaHostDispatcher implements CuaRpcDispatcher {
         const target = await this.resolveWindowTarget(params.appHandle, params.windowId, signal);
         const key = expectNonEmptyString(params.key, "key");
         const modifiers = parseModifiers(params.modifiers);
+        const at = params.at === undefined ? undefined : parsePoint(params.at, "at");
+        const settleMs = params.settleMs === undefined
+          ? this.config.pointerSettleMs ?? DEFAULT_POINTER_SETTLE_MS
+          : expectFiniteNumber(params.settleMs, "settleMs");
+        if ((!at && params.settleMs !== undefined) || !Number.isInteger(settleMs) || settleMs < 0 || settleMs > 1000) {
+          throw new CuaError("INVALID_ARGUMENT", "settleMs requires at and an integer from 0 to 1000.");
+        }
         const deliveryMode = this.resolveDeliveryMode(params.useSystemInput, "window.pressKey");
+        if (at && deliveryMode !== "foreground") {
+          throw new CuaError("SYSTEM_INPUT_DENIED", "pressKey at a point requires foreground input.");
+        }
 
         await this.ensureStarted(signal);
         return this.enqueueMutation(async () => {
-          const exec = () =>
-            this.backend.pressKey(
+          const exec = async () => {
+            if (at) await this.movePhysicalPointer(at, target, signal, settleMs);
+            return this.backend.pressKey(
               { kind: "window", pid: target.pid, windowId: target.windowId },
               key,
               { modifiers, deliveryMode },
               signal,
             );
+          };
           return deliveryMode === "foreground" ? this.runForeground("systemInput", exec, signal) : exec();
         }, signal);
       }

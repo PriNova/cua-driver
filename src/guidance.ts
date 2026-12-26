@@ -7,17 +7,18 @@ import type { CuaCapabilities } from "./types.js";
 export function buildCuaSystemPromptAddendum(capabilities: CuaCapabilities): string {
   const scopeLine =
     capabilities.scope === "root"
-      ? "- Scope: `root` (full Windows desktop across applications; desktop-root queries and actions follow current consent/input policy)."
+      ? "- Scope: `root` (full desktop; consent/input policies apply)."
       : "- Scope: `pinned-window` (restricted to the pinned target window; cross-app and desktop-root actions are blocked).";
 
   return [
     "## Windows Desktop Automation (CUA REPL)",
     "",
-    "You have a persistent TypeScript REPL for Windows UI automation.",
+    "Persistent TypeScript REPL.",
     "- Call `cua_get_api_reference` before your first `cua_run_code` call.",
-    "- Run top-level `await` scripts with `cua_run_code`; top-level bindings (`app`, `win`, etc.) persist until `cua_reset`.",
+    "- Use top-level `await`; bindings persist until `cua_reset`.",
     "- Use `inspect(...values)` to view text/screenshots; no `import()`/`require()` in the REPL, and avoid `bash` pixel-calibration loops.",
     scopeLine,
+    `- win.pressKey with at automatically waits ${capabilities.pointerSettleMs} ms. Omit settleMs unless overriding.`,
     "- Never delete files or bypass `POLICY_BLOCKED`, `SYSTEM_INPUT_DENIED`, `BACKGROUND_UNAVAILABLE`, `CONSENT_DENIED`, or `SCOPE_RESTRICTED` via `bash`/scripts; stop and inform the user.",
   ].join("\n");
 }
@@ -34,6 +35,7 @@ export function buildCuaApiReference(capabilities: CuaCapabilities): string {
 - Scope: \`${capabilities.scope}\` (${capabilities.scope === "root" ? "full desktop across apps" : "restricted to pinned window"})
 - Default input delivery mode: \`${capabilities.allowSystemInput ? "foreground" : "background"}\` (\`allowSystemInput: ${capabilities.allowSystemInput}\`)
 - Input-gap guard (pauses/blocks foreground input while user is active): \`${capabilities.inputGapEnabled}\`
+- Pointer settling: \`pointerSettleMs: ${capabilities.pointerSettleMs}\` (automatic for \`pressKey\` with \`at\`; no separate move, wait, or lookup needed).
 - WGC capture: \`${capabilities.supportsWgc}\` | Tree diff (\`showDiff\`): \`${capabilities.supportsShowDiff}\` | Background input: \`${capabilities.supportsBackgroundInput}\` | Desktop root: \`${capabilities.supportsDesktopRoot}\`
 - Split held input (\`mouseDown\`/\`mouseUp\`/\`keyDown\`/\`keyUp\`): \`false\` (not supported)
 - UIA pattern reflection: \`false\` (not supported)
@@ -57,11 +59,13 @@ export function buildCuaApiReference(capabilities: CuaCapabilities): string {
   Returns current scoped apps snapshot.
 - \`cua.listWindows(filter?: { pid?: number; onScreenOnly?: boolean }): Promise<CuaWindowInfo[]>\`
   Returns \`{ windowId, pid, appName, title, bounds: { x, y, width, height }, isOnScreen, minimized }\`.
+- \`cua.getCursorPosition(): Promise<{ x: number; y: number }>\` (root scope, OS screen pixels)
 - \`cua.getScreenSize(): Promise<{ width: number; height: number }>\`
 - \`cua.getDesktopState(options?: { includeScreenshot?: boolean }): Promise<CuaDesktopState>\`
   Returns \`{ screenWidth, screenHeight, windows, screenshot? }\`. Pass \`state.screenshot\` to \`inspect(state.screenshot)\` to view it.
 
 ### Desktop-Root Input (requires \`scope: "root"\` and \`allowSystemInput: true\`)
+- \`cua.moveMouseDesktop(point: { x: number; y: number }): Promise<CuaActionResult>\` (OS screen pixels)
 - \`cua.clickDesktop(x: number, y: number, options?: { mouseButton?: "left" | "right" | "middle"; clickCount?: number; modifiers?: ("ctrl" | "alt" | "shift" | "win")[] }): Promise<CuaActionResult>\`
 - \`cua.pressKeyDesktop(key: string, options?: { modifiers?: ("ctrl" | "alt" | "shift" | "win")[] }): Promise<CuaActionResult>\`
 - \`cua.hotkeyDesktop(keys: string[]): Promise<CuaActionResult>\`
@@ -95,7 +99,7 @@ export function buildCuaApiReference(capabilities: CuaCapabilities): string {
 - \`win.drag(from: { x: number; y: number } | [number, number], to: { x: number; y: number } | [number, number], options?: { mouseButton?: "left" | "right" | "middle"; modifiers?: ("ctrl" | "alt" | "shift" | "win")[]; durationMs?: number; steps?: number; useSystemInput?: boolean }): Promise<CuaActionResult>\`
 - \`win.scroll(options: { x?: number; y?: number; deltaLinesX?: number; deltaLinesY?: number; useSystemInput?: boolean }): Promise<CuaActionResult>\`
   Positive \`deltaLinesY\` scrolls up (reveals content above), negative scrolls down; positive \`deltaLinesX\` scrolls left, negative scrolls right.
-- \`win.pressKey(key: string, options?: { modifiers?: ("ctrl" | "alt" | "shift" | "win")[]; useSystemInput?: boolean }): Promise<CuaActionResult>\`
+- \`win.pressKey(key: string, options?: { settleMs?: number; at?: { x: number; y: number }; modifiers?: ("ctrl" | "alt" | "shift" | "win")[]; useSystemInput?: boolean }): Promise<CuaActionResult>\`
 - \`win.hotkey(keys: string[], options?: { useSystemInput?: boolean }): Promise<CuaActionResult>\`
 - \`win.typeText(text: string, options?: { useSystemInput?: boolean }): Promise<CuaActionResult>\`
 - \`win.paste(text: string, options?: { useSystemInput?: boolean }): Promise<CuaActionResult>\`
@@ -103,10 +107,11 @@ export function buildCuaApiReference(capabilities: CuaCapabilities): string {
 ## Windows Caveats & Error Handling
 - **Default delivery mode**: ${
   capabilities.allowSystemInput
-    ? "Foreground system input is **enabled and active by default** for all window actions (`click`, `drag`, `scroll`, `pressKey`, `hotkey`, `typeText`, `paste`, `invoke`, `setValue`, `invokeMenu`). (`win.mouseMove` moves only the virtual agent cursor overlay at window-local screenshot coordinates without moving the real OS pointer or requiring `allowSystemInput: true`.) You do not need to pass `{ useSystemInput: true }` on each call. Avoid forcing `{ useSystemInput: false }` on WinUI3/XAML modal dialogs (e.g. Paint's Edit colors), as background guards can hang XAML dialogs."
+    ? "Foreground system input is **enabled and active by default** for all window actions (`click`, `drag`, `scroll`, `pressKey`, `hotkey`, `typeText`, `paste`, `invoke`, `setValue`, `invokeMenu`). You do not need to pass `{ useSystemInput: true }` on each call. Avoid forcing `{ useSystemInput: false }` on WinUI3/XAML modal dialogs (e.g. Paint's Edit colors), as background guards can hang XAML dialogs."
     : "Background delivery is **active by default** (`allowSystemInput: false`). All window actions default to background mode; foreground-only actions (`activate`, desktop-root input, or explicit `{ useSystemInput: true }`) fail with `SYSTEM_INPUT_DENIED`."
 }
-- **Coordinates**: Window \`click\`, \`drag\`, \`mouseMove\` (moves the virtual agent cursor overlay only, without moving the real OS pointer or requiring \`allowSystemInput: true\`), and \`scroll\` coordinates are in **window-local screenshot pixels** matching \`win.getScreenshot()\` (\`img.width × img.height\`).
+- **Pointer context**: \`win.mouseMove(point)\` is virtual by default. Activate the window and capture a fresh screenshot before \`win.mouseMove(point, { useSystemInput: true })\` or \`win.pressKey("a", { at: point, modifiers: ["shift"] })\`. Both leave the physical pointer at the target. The latter waits for pointer processing (omit settleMs to use the configured delay; override with integer 0–1000; 0 skips the wait) and verifies the position before sending the key in one queue entry, not an atomic OS operation.
+- **Coordinates**: Window \`click\`, \`drag\`, \`mouseMove\`, and \`scroll\` coordinates are in **window-local screenshot pixels** matching \`win.getScreenshot()\` (\`img.width × img.height\`).
 - **\`showDiff: true\`**: On repeated checks of the same window, call \`win.getAccessibilityTree({ showDiff: true })\` to keep output compact and see exact state changes.
 - **Work visually first, use UIA for controls**: Use \`win.click(elementId)\` / \`win.setValue(elementId, value)\` from \`getAccessibilityTree()\` for buttons, sliders, combo boxes, and dialog inputs rather than guessing pixel coordinates; use \`inspect(img)\` and screenshot coordinates for canvases and custom drawings. Avoid shelling out to \`bash\` or external scripts for pixel sampling or slider calibration loops.
 - **\`BACKGROUND_UNAVAILABLE\`**: Some apps (e.g. Electron, Chromium, custom DirectX/WinUI3 canvases like MS Paint) reject background pointer/keyboard input. Only retry with \`{ useSystemInput: true }\` when \`allowSystemInput\` is \`true\`; otherwise **stop immediately** and ask the user to enable foreground system input (via \`/cua system-input on\` or \`~/.pi/agent/cua-driver.json\`). Never attempt to bypass this with \`bash\`, PowerShell, Python, or Win32 scripts.

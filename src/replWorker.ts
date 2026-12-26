@@ -911,7 +911,7 @@ function createCuaWindowProxy(
     },
     pressKey(
       key: string,
-      options?: { modifiers?: CuaModifier[]; useSystemInput?: boolean },
+      options?: { modifiers?: CuaModifier[]; useSystemInput?: boolean; settleMs?: number; at?: { x: number; y: number } },
     ): Promise<CuaActionResult> {
       return rpc("window.pressKey", {
         ...(options ?? {}),
@@ -986,6 +986,12 @@ function createCuaApi(rpc: RpcFn) {
     },
     listWindows(filter?: { pid?: number; onScreenOnly?: boolean }): Promise<CuaWindowInfo[]> {
       return rpc("listWindows", filter ? { ...filter } : {});
+    },
+    getCursorPosition(): Promise<{ x: number; y: number }> {
+      return rpc("getCursorPosition", {});
+    },
+    moveMouseDesktop(point: { x: number; y: number }): Promise<CuaActionResult> {
+      return rpc("moveMouseDesktop", { point });
     },
     getScreenSize(): Promise<{ width: number; height: number }> {
       return rpc("getScreenSize", {});

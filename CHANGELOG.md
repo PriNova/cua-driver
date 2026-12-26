@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0]
+
+- Add physical pointer movement, position readback, and `win.pressKey` with `at` for hover-sensitive apps. `win.mouseMove` remains virtual by default.
+- Configure the automatic pointer delay in Roam or via `/cua settle-delay`, `pointerSettleMs`, or `PI_CUA_POINTER_SETTLE_MS` in the CLI (0–1000 ms, default 100). The agent reference reports the effective delay. `settleMs` overrides one call.
+
 ## [0.1.2]
 
 - Remove remaining `pi-os` references from README, consent UI, guidance, embedded probe names, and tests.

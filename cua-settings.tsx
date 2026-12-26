@@ -21,7 +21,7 @@ import { useState } from "react";
 import { CuaSettings, DEFAULT_SETTINGS, type Settings, type SettingsChange } from "./contract.ts";
 import { messages } from "./messages.ts";
 
-const READ = ["scope", "consentMode", "allowlist", "allowSystemInput", "inputGapEnabled"] as const;
+const READ = ["scope", "consentMode", "allowlist", "allowSystemInput", "inputGapEnabled", "pointerSettleMs"] as const;
 const SCOPES = [
 	{ value: "root", key: "root" },
 	{ value: "pinned-window", key: "pinned" },
@@ -56,6 +56,14 @@ function Controls({
 }) {
 	const text = useMessageText();
 	const [draft, setDraft] = useState("");
+	const [delay, setDelay] = useState<string>();
+	const current = String(values.pointerSettleMs);
+	const valid = delay !== undefined && /^\d+$/.test(delay) && Number(delay) <= 1000;
+	const applyDelay = () => {
+		if (!valid) return;
+		pick({ pointerSettleMs: Number(delay) });
+		setDelay(undefined);
+	};
 	const off = change === undefined || blocked === true;
 	const pick = (patch: SettingsChange) => {
 		if (!off) change?.(patch);
@@ -139,6 +147,26 @@ function Controls({
 					checked={values.inputGapEnabled}
 					onChange={off ? undefined : (value) => pick({ inputGapEnabled: value })}
 				/>
+				<RowNote>{text(messages.message("settleLine"))}</RowNote>
+				{off ? (
+					<RowNote>
+						{text(messages.message("settle"))}: {current}
+					</RowNote>
+				) : (
+					<>
+						<InputRow
+							label={text(messages.message("settle"))}
+							value={delay ?? current}
+							onChange={setDelay}
+							onSubmit={applyDelay}
+						/>
+						<ActionRow
+							label={text(messages.message("settleSave"))}
+							onChoose={applyDelay}
+							disabled={!valid || delay === current}
+						/>
+					</>
+				)}
 			</RowList>
 		</Stack>
 	);
@@ -150,6 +178,7 @@ export function CuaSettingsPanel({ held, readOnly }: ThingSettingsProps<typeof C
 	const consentMode = useWatch(can?.consentMode);
 	const allowlist = useWatch(can?.allowlist);
 	const allowSystemInput = useWatch(can?.allowSystemInput);
+	const pointerSettleMs = useWatch(can?.pointerSettleMs);
 	const inputGapEnabled = useWatch(can?.inputGapEnabled);
 	const action = useAction(held);
 	const edit = readOnly ? undefined : held.can.edit;
@@ -158,10 +187,11 @@ export function CuaSettingsPanel({ held, readOnly }: ThingSettingsProps<typeof C
 		consentMode === undefined ||
 		allowlist === undefined ||
 		allowSystemInput === undefined ||
+		pointerSettleMs === undefined ||
 		inputGapEnabled === undefined
 	)
 		return null;
-	const values: Settings = { scope, consentMode, allowlist, allowSystemInput, inputGapEnabled };
+	const values: Settings = { scope, consentMode, allowlist, allowSystemInput, inputGapEnabled, pointerSettleMs };
 	return (
 		<Stack aria-busy={action.pending} gap="xxSmall">
 			<Controls
@@ -223,6 +253,7 @@ function FromThing(props: MakeProps<SettingsChange> & { readonly thing: ThingId 
 			allowlist: [...data.allowlist],
 			allowSystemInput: data.allowSystemInput,
 			inputGapEnabled: data.inputGapEnabled,
+			pointerSettleMs: data.pointerSettleMs,
 		}),
 		fresh(),
 	);

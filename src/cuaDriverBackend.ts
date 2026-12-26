@@ -623,7 +623,7 @@ export function createCuaDriverBackend(
 
       const result = await callTool("get_window_state", args, signal);
       const structured = assertToolResultOk(result);
-      updateWindowFrameFromShot(parseWindowIdToBigInt(target.windowId).toString(10), structured);
+      const frame = updateWindowFrameFromShot(parseWindowIdToBigInt(target.windowId).toString(10), structured);
       const captureId =
         typeof structured?.capture_id === "string" ? structured.capture_id : undefined;
       const snapshotId =
@@ -663,6 +663,7 @@ export function createCuaDriverBackend(
         treeMarkdown,
         sinceStatus,
         truncated,
+        screenshotBounds: frame.freshBounds,
         screenshot,
       };
     }
@@ -1032,6 +1033,15 @@ export function createCuaDriverBackend(
     listApps,
     listWindows,
     launchApp,
+    async getCursorPosition(signal) {
+      const pos = assertToolResultOk(await callTool("get_cursor_position", { session: sessionId }, signal));
+      const x = pos?.x;
+      const y = pos?.y;
+      if (typeof x !== "number" || typeof y !== "number" || !Number.isInteger(x) || !Number.isInteger(y)) {
+        throw new CuaError("NATIVE_ERROR", "Invalid native cursor position.");
+      }
+      return { x, y };
+    },
     getScreenSize,
     getDesktopState,
     activateWindow,

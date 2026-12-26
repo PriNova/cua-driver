@@ -3,6 +3,7 @@ import {
 	arr,
 	bool,
 	editor,
+	int,
 	method,
 	obj,
 	oneOf,
@@ -26,15 +27,19 @@ export const CuaTools = cuaPlugin.thing("tools", {
 export const Scope = oneOf("root", "pinned-window");
 export const ConsentMode = oneOf("prompt", "allowlist", "allow");
 export const Allowlist = arr(str({ min: 1, max: 4096 }), { max: 200 });
-export const Settings = obj({
+export const PointerSettleMs = int({ min: 0, max: 1000 });
+const originalFields = {
 	scope: Scope,
 	consentMode: ConsentMode,
 	allowlist: Allowlist,
 	allowSystemInput: bool(),
 	inputGapEnabled: bool(),
-});
+};
+export const OriginalSettings = obj(originalFields);
+export const Settings = obj({ ...originalFields, pointerSettleMs: PointerSettleMs });
 export type Settings = Static<typeof Settings>;
 export const SettingsChange = obj({
+	pointerSettleMs: opt(PointerSettleMs),
 	scope: opt(Scope),
 	consentMode: opt(ConsentMode),
 	allowlist: opt(Allowlist),
@@ -42,21 +47,23 @@ export const SettingsChange = obj({
 	inputGapEnabled: opt(bool()),
 });
 export type SettingsChange = Static<typeof SettingsChange>;
-export const DEFAULT_SETTINGS: Settings = {
+export const DEFAULT_SETTINGS = {
+	pointerSettleMs: 100,
 	scope: "root",
 	consentMode: "prompt",
 	allowlist: [],
 	allowSystemInput: true,
 	inputGapEnabled: true,
-};
+} satisfies Settings;
 
 // Separate kind from the tools so the v1 stored tool switches need no migration.
 // One configuration per place (override); secrets never belong here.
 export const CuaSettings = cuaPlugin.thing("settings", {
-	version: 1,
+	version: 2,
 	make: { atLeast: { people: editor, agents: admin } },
 	override: true,
 	state: {
+		pointerSettleMs: PointerSettleMs,
 		scope: Scope,
 		consentMode: ConsentMode,
 		allowlist: Allowlist,
@@ -67,7 +74,7 @@ export const CuaSettings = cuaPlugin.thing("settings", {
 	ticks: {
 		read: {
 			label: messages.message("tickRead"),
-			gives: ["scope", "consentMode", "allowlist", "allowSystemInput", "inputGapEnabled"],
+			gives: ["scope", "consentMode", "allowlist", "allowSystemInput", "inputGapEnabled", "pointerSettleMs"],
 			atLeast: viewer,
 		},
 		use: { label: messages.message("tickUse"), for: "agents", gives: ["read"], atLeast: viewer },

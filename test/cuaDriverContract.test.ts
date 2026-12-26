@@ -86,6 +86,7 @@ test("cua-driver live tool schemas match every tool and property used by cuaDriv
         "x",
         "y",
       ],
+      get_cursor_position: ["session"],
       move_cursor: ["session", "target", "x", "y"],
       drag: [
         "session",
@@ -737,5 +738,27 @@ test("PERF-1: screenshots parse PNG dimensions without disk I/O by default and w
     await defaultBackend.dispose();
     await optInBackend.dispose();
     await rm(tempRoot, { recursive: true, force: true });
+  }
+});
+
+test("opt-in physical cursor move and restore", { skip: !process.env.PI_CUA_TEST_CURSOR }, async () => {
+  const point = process.env.PI_CUA_TEST_CURSOR?.split(",").map(Number) ?? [];
+  const [x, y] = point;
+  assert.ok(point.length === 2 && x !== undefined && y !== undefined && point.every(Number.isInteger));
+  const backend = createCuaDriverBackend(process.cwd());
+  try {
+    await backend.start();
+    const original = await backend.getCursorPosition();
+    const move = (p: { x: number; y: number }) =>
+      backend.mouseMove({ kind: "desktop" }, p, { deliveryMode: "foreground" });
+    try {
+      await move({ x, y });
+      assert.deepEqual(await backend.getCursorPosition(), { x, y });
+    } finally {
+      await move(original);
+      assert.deepEqual(await backend.getCursorPosition(), original);
+    }
+  } finally {
+    await backend.dispose();
   }
 });

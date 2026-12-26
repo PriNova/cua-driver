@@ -69,7 +69,10 @@ export interface CuaProgramImage {
   readonly windowId?: string;
 }
 
+export const DEFAULT_POINTER_SETTLE_MS = 100;
+
 export interface CuaCapabilities {
+  pointerSettleMs: number;
   platform: "win32";
   backend: "cua-driver";
   scope: CuaScopeMode;
@@ -133,6 +136,7 @@ export interface CuaDesktopState {
 }
 
 export interface CuaWindowStateResult {
+  screenshotBounds?: CuaRect;
   windowId: string;
   pid: number;
   snapshotId?: string;
@@ -161,6 +165,7 @@ export interface CuaForegroundWindowInfo {
 }
 
 export interface CuaFacadeConfig {
+  pointerSettleMs?: number;
   scope: CuaScopeMode;
   consentMode: CuaConsentMode;
   allowlist: string[];
@@ -182,6 +187,7 @@ export interface CuaBackend {
   listWindows(filter?: { pid?: number; onScreenOnly?: boolean }, signal?: AbortSignal): Promise<CuaWindowInfo[]>;
   launchApp(app: { name?: string; bundleId?: string; launchPath?: string; aumid?: string; path?: string; startMinimized?: boolean }, signal?: AbortSignal): Promise<CuaActionResult>;
 
+  getCursorPosition(signal?: AbortSignal): Promise<{ x: number; y: number }>;
   getScreenSize(signal?: AbortSignal): Promise<{ width: number; height: number }>;
   getDesktopState(options?: { includeScreenshot?: boolean }, signal?: AbortSignal): Promise<CuaDesktopState>;
 

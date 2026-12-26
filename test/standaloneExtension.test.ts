@@ -29,6 +29,7 @@ test("config load/save roundtrips and applies env overrides", async () => {
         allowlist: ["Notepad", "notepad", "calc.exe"],
         allowSystemInput: false,
         inputGapEnabled: false,
+        pointerSettleMs: 30,
       },
       filePath,
     );
@@ -37,6 +38,9 @@ test("config load/save roundtrips and applies env overrides", async () => {
     assert.equal(loaded.consentMode, "allowlist");
     assert.deepEqual(loaded.allowlist, ["Notepad", "calc.exe"]);
     assert.equal(loaded.allowSystemInput, false);
+    assert.equal(loaded.pointerSettleMs, 30);
+    assert.equal(loadCuaConfig(filePath, { PI_CUA_POINTER_SETTLE_MS: "0" }).pointerSettleMs, 0);
+    assert.equal(loadCuaConfig(filePath, { PI_CUA_POINTER_SETTLE_MS: "1001" }).pointerSettleMs, 30);
     assert.equal(loaded.inputGapEnabled, false);
 
     // Env overrides take precedence.
@@ -118,6 +122,7 @@ test("standalone extension syncs model image support and /cua updates persisted 
           scope: config.scope,
           allowSystemInput: config.allowSystemInput,
           inputGapEnabled: config.inputGapEnabled,
+          pointerSettleMs: config.pointerSettleMs,
           supportsWgc: true,
           supportsShowDiff: true,
           supportsBackgroundInput: true,
@@ -160,15 +165,20 @@ test("standalone extension syncs model image support and /cua updates persisted 
     assert.equal(loadCuaConfig(configPath, {}).allowSystemInput, false);
     assert.match(notifications.at(-1) ?? "", /allowSystemInput set to false/);
 
+    await commands.get("cua").handler("settle-delay 1001", ctx);
+    assert.equal(createdCount, 2);
+    await commands.get("cua").handler("settle-delay 25", ctx);
+    assert.equal(loadCuaConfig(configPath, {}).pointerSettleMs, 25);
     // Verify cua_get_api_reference reflects updated capabilities.
     const ref = await tools.get("cua_get_api_reference").execute("c1", {}, undefined, undefined, ctx);
+    assert.match(ref.content[0].text, /pointerSettleMs: 25/);
     assert.match(ref.content[0].text, /allowSystemInput: false/);
 
     // Trigger session_shutdown and ensure active dispatcher is disposed.
     for (const fn of handlers.get("session_shutdown") ?? []) {
       await fn({}, ctx);
     }
-    assert.equal(disposedCount, 2);
+    assert.equal(disposedCount, 3);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
